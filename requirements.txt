@@ -1,0 +1,6 @@
+tensorflow
+mediapipe
+opencv-python
+flask
+flask-socketio
+numpy

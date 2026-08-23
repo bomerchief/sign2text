@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+venv/
+env/
+
+# Model files (large binaries)
+*.keras
+*.h5
+
+# Data & snapshots
+data/
+snapshots/
+
+# Misc
+*.png
+*.jpg
+*.jpeg
+training_plot.png
+hand-signs-of-the-ASL-Language.png
+sign language 2.jpg

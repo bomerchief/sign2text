@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ASL Gesture-to-Text Interpreter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+ 
+  <style>
+    body, .card, .panel, .viewer-box, textarea {
+   transition: background 0.3s ease, color 0.3s ease, border 0.3s ease;
+    }
+    
+    .active-letter {
+      color: #2563eb;
+      font-weight: bold;
+      transform: scale(1.3);
+      background: rgba(37, 99, 235, 0.15);
+      padding: 4px 8px;
+      border-radius: 8px;
+      margin: 0 2px;
+    }
+    
+    :root {
+      
+      --bg: #f3f7ff;
+      --bg-card: #ffffff;
+      --primary: #2563eb;
+      --primary-soft: #dbeafe;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --border-soft: #e5e7eb;
+      --danger: #ef4444;
+      --shadow-soft: 0 18px 40px rgba(15, 23, 42, 0.14);
+      --radius-lg: 18px;
+      --radius-xl: 24px;
+      --transition-fast: 0.2s ease;
+    }
+      /* DARK THEME */
+    body.dark-mode {
+      --bg: #0b0f19;
+      --bg-card: #111827;
+      --primary: #3b82f6;
+      --primary-soft: #1e3a8a;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --border-soft: #1f2937;
+      --danger: #ef4444;
+      --shadow-soft: 0 18px 40px rgba(0, 0, 0, 0.6);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      cursor: none !important;
+    }
+
+    #cursor-dot {
+      position: fixed;
+      width: 8px;
+      height: 8px;
+      background: #2563eb;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99999;
+      transform: translate(-50%, -50%);
+      transition: width 0.2s ease, height 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 0 8px 2px rgba(37,99,235,0.7);
+    }
+
+    #cursor-ring {
+      position: fixed;
+      width: 36px;
+      height: 36px;
+      border: 2px solid rgba(37,99,235,0.5);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99998;
+      transform: translate(-50%, -50%);
+      transition: width 0.2s ease, height 0.2s ease, border-color 0.2s ease;
+    }
+
+    #cursor-dot.hovering {
+      width: 12px;
+      height: 12px;
+      background: #7c3aed;
+      box-shadow: 0 0 14px 4px rgba(124,58,237,0.75);
+    }
+
+    #cursor-ring.hovering {
+      width: 50px;
+      height: 50px;
+      border-color: rgba(124,58,237,0.55);
+    }
+
+    body.dark-mode #cursor-dot {
+      background: #60a5fa;
+      box-shadow: 0 0 10px 3px rgba(96,165,250,0.8);
+    }
+    body.dark-mode #cursor-dot.hovering {
+      background: #a78bfa;
+      box-shadow: 0 0 14px 4px rgba(167,139,250,0.8);
+    }
+    body.dark-mode #cursor-ring {
+      border-color: rgba(96,165,250,0.5);
+    }
+    body.dark-mode #cursor-ring.hovering {
+      border-color: rgba(167,139,250,0.6);
+    }
+      position: fixed;
+      width: 8px;
+      height: 8px;
+      background: #2563eb;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99999;
+      transform: translate(-50%, -50%);
+      transition: transform 0.1s ease, background 0.2s ease, width 0.2s ease, height 0.2s ease;
+      box-shadow: 0 0 8px 2px rgba(37,99,235,0.7);
+    }
+
+    #cursor-ring {
+      position: fixed;
+      width: 36px;
+      height: 36px;
+      border: 2px solid rgba(37,99,235,0.5);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99998;
+      transform: translate(-50%, -50%);
+      transition: width 0.2s ease, height 0.2s ease, border-color 0.2s ease, transform 0.08s linear;
+      backdrop-filter: blur(1px);
+    }
+
+    body:has(button:hover) #cursor-dot,
+    body:has(a:hover) #cursor-dot {
+      width: 12px;
+      height: 12px;
+      background: #7c3aed;
+      box-shadow: 0 0 14px 4px rgba(124,58,237,0.7);
+    }
+
+    body:has(button:hover) #cursor-ring,
+    body:has(a:hover) #cursor-ring {
+      width: 48px;
+      height: 48px;
+      border-color: rgba(124,58,237,0.6);
+    }
+
+    body.dark-mode #cursor-dot {
+      background: #60a5fa;
+      box-shadow: 0 0 10px 3px rgba(96,165,250,0.8);
+    }
+
+    body.dark-mode #cursor-ring {
+      border-color: rgba(96,165,250,0.5);
+    }
+    
+    body {
+      overflow-x: hidden;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 15% 10%, rgba(99,102,241,0.18) 0%, transparent 40%),
+        radial-gradient(ellipse at 85% 20%, rgba(37,99,235,0.15) 0%, transparent 40%),
+        radial-gradient(ellipse at 50% 80%, rgba(124,58,237,0.12) 0%, transparent 45%),
+        radial-gradient(ellipse at 5% 90%, rgba(59,130,246,0.1) 0%, transparent 35%),
+        radial-gradient(ellipse at 95% 75%, rgba(99,102,241,0.1) 0%, transparent 35%),
+        linear-gradient(160deg, #e8f0ff 0%, #f5f3ff 40%, #eef2ff 70%, #f0f9ff 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: var(--text-main);
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+body.dark-mode {
+  background:
+    radial-gradient(ellipse at 15% 10%, rgba(99,102,241,0.2) 0%, transparent 40%),
+    radial-gradient(ellipse at 85% 20%, rgba(37,99,235,0.18) 0%, transparent 40%),
+    radial-gradient(ellipse at 50% 80%, rgba(124,58,237,0.15) 0%, transparent 45%),
+    radial-gradient(ellipse at 5% 90%, rgba(59,130,246,0.12) 0%, transparent 35%),
+    radial-gradient(ellipse at 95% 75%, rgba(99,102,241,0.12) 0%, transparent 35%),
+    linear-gradient(160deg, #060b18 0%, #0a0f1e 40%, #080c1a 70%, #050d1c 100%);
+}
+    .app-wrapper {
+  width: 100%;
+  max-width: 1250px;
+  margin: 0 auto;
+  }
+    .panel{
+  width:100%;
+  height:100%;
+  }
+    body.dark-mode .card{
+    box-shadow:0 0 0 1px rgba(255,255,255,0.05),
+             0 20px 50px rgba(0,0,0,0.7);
+    }
+    .viewer-box iframe{
+    width:100%;
+    height:100%;
+    display:block;
+    }
+    .card {
+      background:
+        linear-gradient(135deg, rgba(37,99,235,0.06) 0%, rgba(124,58,237,0.03) 50%, rgba(37,99,235,0.05) 100%),
+        radial-gradient(ellipse at 8% 15%, rgba(59,130,246,0.1) 0%, transparent 50%),
+        radial-gradient(ellipse at 92% 85%, rgba(99,102,241,0.08) 0%, transparent 50%),
+        var(--bg-card);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-soft);
+      padding: 24px 24px 28px;
+      border: 1px solid rgba(37,99,235,0.15);
+    }
+    body.dark-mode .card {
+      background:
+        linear-gradient(135deg, rgba(59,130,246,0.09) 0%, rgba(124,58,237,0.05) 50%, rgba(59,130,246,0.08) 100%),
+        radial-gradient(ellipse at 8% 15%, rgba(59,130,246,0.13) 0%, transparent 50%),
+        radial-gradient(ellipse at 92% 85%, rgba(99,102,241,0.1) 0%, transparent 50%),
+        var(--bg-card);
+      border: 1px solid rgba(59,130,246,0.2);
+    }
+    .main-layout{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:24px;
+    align-items:start;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .main-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+    align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .main-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 768px) {
+      body { padding: 12px; }
+
+      .card { padding: 16px 14px 20px; }
+
+      .header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .header > div:last-child {
+        flex-wrap: wrap;
+      }
+
+      .title { font-size: 1.2rem; }
+
+      .video-wrapper { height: 260px; }
+
+      .text-output { min-height: 120px; }
+
+      .controls-row { gap: 6px; }
+
+      .button { padding: 7px 10px; font-size: 0.78rem; }
+
+      .t2g-layout { grid-template-columns: 1fr; }
+
+      .viewer-box { height: 220px; }
+
+      #confidenceOverlay { min-width: 100px; padding: 6px 8px; }
+
+      .panel-header { flex-wrap: wrap; }
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-soft);
+      padding: 16px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .panel:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(37,99,235,0.13), 0 2px 8px rgba(37,99,235,0.08);
+      border-color: rgba(37,99,235,0.3);
+    }
+    
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .panel-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .chip {
+      font-size: 0.7rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #e5edff;
+      color: #1d4ed8;
+      border: 1px solid rgba(37, 99, 235, 0.25);
+    }
+    .flash{
+    animation: flash 0.3s;
+    }
+
+    @keyframes flash{
+    0%{background:white;}
+    100%{background:transparent;}
+    }
+    .video-wrapper{
+    position:relative;
+    border-radius:var(--radius-lg);
+    overflow:hidden;
+    background:#000;
+    width:100%;
+    height:420px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit:cover;
+      display:block;
+    }
+
+    .video-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient
+      (circle at center, transparent 0, transparent 45%, rgba(15, 23, 42, 0.55) 100%);
+    }
+
+    .status-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 500;
+      background: rgba(15, 23, 42, 0.85);
+      color: #e5e7eb;
+      backdrop-filter: blur(6px);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #9ca3af;
+      transition: background var(-transition-fast);
+    }
+
+    .status-dot.live {
+      background: #22c55e;
+    }
+
+    .status-text {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .watermark {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      font-size: 0.7rem;
+      color: rgba(209, 213, 219, 0.9);
+      text-shadow: 0 1px 3px rgba(15, 23, 42, 0.9);
+    }
+
+    /* Text output box */
+    .text-output {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-soft);
+      padding: 12px;
+      min-height: 180px;
+      resize: none;
+      width: 100%;
+      font-size: 0.94rem;
+      line-height: 1.5;
+      color: var(--text-main);
+      outline: none;
+      transition: box-shadow var(--transition-fast), border-color var(--transition-fast), transform 0.15s ease;
+    }
+
+    .text-output::placeholder {
+      color: var(--text-muted);
+    }
+
+    .text-output:focus {
+      border-color: rgba(37, 99, 235, 0.7);
+      box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.3), 0 15px 30px rgba(15, 23, 42, 0.16);
+      transform: translateY(-1px);
+    }
+
+    .text-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Buttons */
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .button {
+      border-radius: 999px;
+      border: 1px solid rgba(37,99,235,0.2);
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      outline: none;
+      transition:
+        background var(--transition-fast),
+        color var(--transition-fast),
+        box-shadow var(--transition-fast),
+        transform 0.15s ease,
+        border-color var(--transition-fast);
+      user-select: none;
+    }
+
+    .button:active {
+      transform: translateY(1px) scale(0.99);
+      box-shadow: none;
+    }
+    .card {
+  transition: box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+  .card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(120deg, transparent, rgba(37, 99, 235, 0.08), transparent);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.card:hover {
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.25),
+    0 10px 25px rgba(37, 99, 235, 0.2);
+}
+
+.card:hover::before {
+  opacity: 1;
+}
+
+.card > * { position: relative; z-index: 1; }
+    .button-primary {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: rgba(37,99,235,0.5);
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.35);
+    }
+
+    .button-primary:hover {
+      background: #1d4ed8;
+      border-color: rgba(30,64,175,0.7);
+      box-shadow: 0 10px 22px rgba(30, 64, 175, 0.4);
+    }
+
+    .button-outline {
+      background: #f9fbff;
+      color: #1d4ed8;
+      border-color: rgba(37, 99, 235, 0.4);
+    }
+
+    .button-outline:hover {
+      background: var(--primary-soft);
+      border-color: rgba(30, 64, 175, 0.7);
+      box-shadow: 0 8px 18px rgba(148, 163, 184, 0.4);
+    }
+
+    .button-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border-color: rgba(37,99,235,0.2);
+    }
+
+    .button-ghost:hover {
+      background: #e5e7eb;
+      color: #111827;
+      border-color: rgba(37,99,235,0.35);
+      box-shadow: 0 8px 18px rgba(148, 163, 184, 0.5);
+    }
+
+    .button-danger {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: rgba(37,99,235,0.15);
+    }
+
+    .button-danger:hover {
+      background: #fee2e2;
+      border-color: rgba(239,68,68,0.5);
+      box-shadow: 0 8px 18px rgba(248, 113, 113, 0.5);
+    }
+
+    .button-icon {
+      font-size: 1.05rem;
+      line-height: 1;
+    }
+
+    .pill-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eef2ff;
+    }
+
+    .footer-hint {
+      margin-top: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .footer-hint span strong {
+      color: #1d4ed8;
+    }
+
+    /* --- TEXT → GESTURE MODE (LAYOUT A) --- */
+    .t2g-card{
+  width:100%;
+  }
+    .t2g-layout{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:24px;
+  width:100%;
+    }
+
+    .t2g-card {
+      padding: 20px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .t2g-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(37,99,235,0.13), 0 2px 8px rgba(37,99,235,0.08);
+      border-color: rgba(37,99,235,0.3) !important;
+    }
+
+    .input-area {
+      width: 100%;
+      height: 140px;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border-soft);
+      font-size: 1rem;
+      resize: none;
+      margin-bottom: 14px;
+    }
+
+    .viewer-box{
+    width:100%;
+    height:320px;
+    border-radius:18px;
+    overflow:hidden;
+    background: var(--border-soft);
+  }
+    .viewer-box iframe{
+    width:100%;
+    height:100%;
+    border:none;
+    display:block;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .speed-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .speed-slider {
+      width: 100%;
+    }
+
+    .debug-section {
+      padding: 20px;
+    }
+
+    .debug-box {
+      background: #f7f9fc;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-soft);
+    }
+
+    .debug-box.scroll {
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    /* Confidence overlay */
+    #confidenceOverlay {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(10, 15, 30, 0.75);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+      min-width: 130px;
+      z-index: 10;
+    }
+    #confLabel {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(209,213,219,0.85);
+    }
+    #confBarTrack {
+      width: 110px;
+      height: 7px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #confBarFill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+      border-radius: 999px;
+      transition: width 0.3s ease, background 0.3s ease;
+    }
+    #confValue {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #4ade80;
+    }
+
+    /* Hold ring */
+    #holdRingWrap {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80px;
+      height: 80px;
+      display: none;
+    }
+    #holdRingWrap svg {
+      transform: rotate(-90deg);
+    }
+    #holdRingBg {
+      fill: none;
+      stroke: rgba(255,255,255,0.15);
+      stroke-width: 6;
+    }
+    #holdRingFill {
+      fill: none;
+      stroke: #3b82f6;
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 220;
+      stroke-dashoffset: 220;
+      transition: stroke-dashoffset 0.1s linear, stroke 0.2s ease;
+    }
+    #holdRingLetter {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+    }
+    #holdRingWrap.confirmed #holdRingFill {
+      stroke: #22c55e;
+    }
+
+    @keyframes cooldown-pulse {
+      0%   { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .video-wrapper::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-lg);
+      border: 3px solid #22c55e;
+      box-shadow: 0 0 18px 4px rgba(34,197,94,0.55);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .video-wrapper.cooldown::after {
+      animation: cooldown-pulse 0.65s ease-out forwards;
+    }
+    .toast {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: #111827;
+      color: #fff;
+      padding: 8px 20px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 9999;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Blue texture for all three mode sections */
+    .blue-texture {
+      position: relative;
+      background:
+        linear-gradient(135deg, rgba(37,99,235,0.07) 0%, rgba(124,58,237,0.04) 50%, rgba(37,99,235,0.06) 100%),
+        radial-gradient(ellipse at 10% 20%, rgba(59,130,246,0.12) 0%, transparent 55%),
+        radial-gradient(ellipse at 90% 80%, rgba(99,102,241,0.1) 0%, transparent 55%),
+        var(--bg-card);
+      border: 1px solid rgba(37,99,235,0.18) !important;
+      box-shadow: 0 0 0 1px rgba(37,99,235,0.08), 0 18px 40px rgba(37,99,235,0.1) !important;
+    }
+    .blue-texture::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image:
+        radial-gradient(circle at 20% 50%, rgba(37,99,235,0.06) 1px, transparent 1px),
+        radial-gradient(circle at 80% 20%, rgba(99,102,241,0.05) 1px, transparent 1px);
+      background-size: 28px 28px, 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body.dark-mode .blue-texture {
+      background:
+        linear-gradient(135deg, rgba(59,130,246,0.1) 0%, rgba(124,58,237,0.07) 50%, rgba(59,130,246,0.09) 100%),
+        radial-gradient(ellipse at 10% 20%, rgba(59,130,246,0.15) 0%, transparent 55%),
+        radial-gradient(ellipse at 90% 80%, rgba(99,102,241,0.12) 0%, transparent 55%),
+        var(--bg-card);
+      border: 1px solid rgba(59,130,246,0.25) !important;
+      box-shadow: 0 0 0 1px rgba(59,130,246,0.12), 0 18px 40px rgba(0,0,0,0.5) !important;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .section-heading::before {
+      content: "";
+      display: block;
+      width: 4px;
+      height: 22px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #2563eb, #7c3aed);
+      flex-shrink: 0;
+    }
+    .section-heading h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin: 0;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="cursor-dot"></div>
+  <div id="cursor-ring"></div>
+  <canvas id="bgCanvas" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;"></canvas>
+  <div class="app-wrapper" style="position:relative;z-index:1;">
+    <div class="card">
+
+      <div class="header">
+        <div class="title-block">
+          <div class="title">ASL Gesture-to-Text Interpreter</div>
+          <div class="subtitle">
+            Capture ASL gestures, view recognized text, and listen via built-in Text-to-Speech.
+          </div>
+        </div>
+
+       <div style="display:flex; gap:10px;">
+      <button id="themeToggleBtn" class="button button-ghost">🌙 Dark Mode</button>
+      <button id="voiceModeBtn" class="button button-outline">🎤 Voice → Gesture</button>
+      <button id="switchModeBtn" class="button button-outline">
+       Text → Gesture Mode
+      </button>
+      </div>
+    </div>
+
+      <!-- ORIGINAL MODE (Gesture → Text) -->
+      <div id="mainSection">
+        <div class="main-layout">
+          <!-- Left: Webcam panel -->
+          <section class="panel blue-texture">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Webcam Preview</div>
+                <div class="panel-subtitle">Position your hand clearly within the camera frame.</div>
+              </div>
+              <div class="chip">Live Capture</div>
+            </div>
+
+            <div class="video-wrapper">
+              <img id="video" alt="Camera Feed"/>
+              <div class="video-overlay"></div>
+              <div class="status-pill">
+                <span class="status-dot" id="camera-status-dot"></span>
+                <span class="status-text" id="camera-status-text">Camera Off</span>
+              </div>
+              <div class="status-pill" id="fpsPill" style="top:38px; display:flex; visibility:hidden;">
+                <span style="font-size:0.65rem; letter-spacing:0.08em; text-transform:uppercase;">FPS</span>
+                <span id="fpsValue" style="font-weight:700; color:#4ade80;">0</span>
+              </div>
+              <!-- Confidence overlay top-right -->
+              <div id="confidenceOverlay">
+                <div id="confLabel">Confidence</div>
+                <div id="confBarTrack">
+                  <div id="confBarFill"></div>
+                </div>
+                <div id="confValue">0%</div>
+              </div>
+              <span class="watermark">ASL Prototype</span>
+
+              <!-- Flip camera button -->
+              <button id="flipCameraBtn" title="Switch Camera" style="
+                position:absolute;
+                bottom:14px;
+                right:14px;
+                background:rgba(15,23,42,0.75);
+                border:1px solid rgba(255,255,255,0.15);
+                color:#fff;
+                border-radius:999px;
+                padding:6px 12px;
+                font-size:0.8rem;
+                font-weight:500;
+                cursor:pointer;
+                backdrop-filter:blur(6px);
+                z-index:15;
+                display:none;
+                gap:5px;
+                align-items:center;
+              ">🔄 Flip</button>
+
+              <!-- Snapshot button -->
+              <button id="snapshotBtn" title="Take Snapshot" style="
+                position:absolute;
+                bottom:14px;
+                right:90px;
+                background:rgba(15,23,42,0.75);
+                border:1px solid rgba(255,255,255,0.15);
+                color:#fff;
+                border-radius:999px;
+                padding:6px 12px;
+                font-size:0.8rem;
+                font-weight:500;
+                cursor:pointer;
+                backdrop-filter:blur(6px);
+                z-index:15;
+                display:none;
+                gap:5px;
+                align-items:center;
+              ">📸 Snap</button>
+
+              <!-- Hold ring -->
+              <div id="holdRingWrap">
+                <svg width="80" height="80" viewBox="0 0 80 80">
+                  <circle id="holdRingBg" cx="40" cy="40" r="35"/>
+                  <circle id="holdRingFill" cx="40" cy="40" r="35"/>
+                </svg>
+                <div id="holdRingLetter"></div>
+              </div>
+            </div>
+
+            <div class="controls-row">
+              <button id="startCameraBtn" class="button button-primary">
+                <span class="button-icon">📷</span>
+                <span>Start Camera</span>
+              </button>
+
+              <button id="captureGestureBtn" class="button button-outline">
+                <span class="button-icon">✋</span>
+                <span>Capture Gesture</span>
+              </button>
+
+            </div>
+
+
+          </section>
+
+          <!-- Right: Recognized text panel -->
+          <section class="panel blue-texture">
+            <div class="panel-header">
+              <div>
+                <div class="panel-title">Recognized Text</div>
+                <div class="panel-subtitle">Preview the interpreted ASL gesture output.</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:0.75rem; color:var(--text-muted);">A</span>
+                <input type="range" id="fontSizeSlider" min="12" max="40" value="15" style="
+                  width:80px;
+                  accent-color: var(--primary);
+                  cursor:pointer;
+                ">
+                <span style="font-size:1rem; color:var(--text-muted); font-weight:600;">A</span>
+                <span class="pill-label">Text + TTS</span>
+              </div>
+            </div>
+            <div id="currentLetter" style="
+              display:inline-block;
+              font-size: 48px;
+              font-weight: 800;
+              background: linear-gradient(135deg, #2563eb, #7c3aed);
+              -webkit-background-clip: text;
+              -webkit-text-fill-color: transparent;
+              background-clip: text;
+              padding: 10px 20px;
+              border-radius: 16px;
+              border: 2px solid rgba(37,99,235,0.2);
+              background-color: rgba(37,99,235,0.06);
+              min-width: 60px;
+              text-align: center;
+              letter-spacing: 2px;
+            "></div>
+            <div style="position:relative;">
+              <textarea
+                id="recognizedText"
+                class="text-output"
+                placeholder="Your recognized gesture will appear here."></textarea>
+              <button id="copyRecognizedBtn" title="Copy text" class="button button-outline" style="
+                display:none;
+                position:absolute;
+                top:8px;
+                right:8px;
+                padding:5px 10px;
+                font-size:1rem;">&#128203;</button>
+            </div>
+
+            <div class="text-meta">
+              <span id="charCount">0 characters</span>
+              <span id="ttsStatus">TTS: Ready</span>
+            </div>
+
+            <div class="controls-row">
+              <button id="ttsBtn" class="button button-primary">
+                <span class="button-icon">🔊</span>
+                <span>Text-to-Speech</span>
+              </button>
+              <button id="spaceBtn" class="button button-outline">
+                <span class="button-icon">␣</span>
+                <span>Space</span>
+              </button>
+              <button id="backspaceBtn" class="button button-ghost">
+                <span class="button-icon">⌫</span>
+                <span>Backspace</span>
+              </button>
+              <button id="clearTextBtn" class="button button-danger">
+                <span class="button-icon">🧹</span>
+                <span>Clear Text</span>
+              </button>
+            </div>
+
+            <!-- TRANSLATION -->
+            <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <select id="langSelect" style="
+                padding:8px 12px;
+                border-radius:999px;
+                border:1px solid var(--border-soft);
+                font-size:0.85rem;
+                background:var(--bg-card);
+                color:var(--text-main);
+                cursor:pointer;">
+                <option value="en">🇺🇸 English</option>
+                <option value="hi">🇮🇳 Hindi</option>
+                <option value="mr">🇮🇳 Marathi</option>
+              </select>
+              <button id="translateBtn" class="button button-outline">
+                <span class="button-icon">🌐</span>
+                <span>Translate</span>
+              </button>
+            </div>
+            <div style="position:relative;">
+              <div id="translatedOutput" style="
+                margin-top:10px;
+                padding:12px 44px 12px 12px;
+                border-radius:14px;
+                border:1px solid var(--border-soft);
+                font-size:1rem;
+                min-height:40px;
+                color:var(--text-main);
+                display:none;"></div>
+              <button id="ttTranslatedBtn" title="Speak translation" class="button button-outline" style="
+                display:none;
+                position:absolute;
+                top:10px;
+                right:8px;
+                padding:5px 10px;
+                font-size:1rem;">🔊</button>
+              <button id="copyTranslatedBtn" title="Copy translation" class="button button-outline" style="
+                display:none;
+                position:absolute;
+                top:10px;
+                right:56px;
+                padding:5px 10px;
+                font-size:1rem;">📋</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="footer-hint">
+          <span>
+            Prototype flow:
+            <strong>Start Camera → Capture Gesture → Convert to Text → Text-to-Speech</strong>
+          </span>
+
+        </div>
+      </div>
+
+      <!-- TEXT → GESTURE MODE (LAYOUT A) -->
+      <div id="textToGestureSection" style="display:none; margin-top:30px;">
+
+        <div class="section-heading"><h2>Text → Gesture Mode</h2></div>
+
+        <div class="t2g-layout">
+          <!-- LEFT: TEXT INPUT PANEL -->
+          <div class="t2g-card card blue-texture">
+            <div class="section-heading"><h2>Text Input</h2></div>
+            <p class="panel-subtitle" style="margin-top:-6px;">Type the gesture command you want to generate.</p>
+            
+            <textarea id="textInputA" class="input-area"
+            placeholder="Example: HELLO"></textarea>
+
+            <div id="highlightText"
+            style="margin-top:15px;
+            font-size:22px;
+            letter-spacing:6px;
+            min-height:30px;
+            font-weight:500;">
+            </div>
+
+            <img id="alphabetImage" src="" style="width:100px; margin-top:10px;">
+          
+
+            <button class="button button-primary" onclick="handleGenerate()">
+                <span class="button-icon">🤟</span>
+                <span>Generate Gesture</span>
+            </button>
+
+            <div id="statusA" class="panel-subtitle" style="margin-top:6px;">
+              Type a word to generate ASL gesture
+            </div>
+          </div>
+
+          <!-- RIGHT: GESTURE VIEW PANEL -->
+          <div class="t2g-card card blue-texture">
+  <div class="section-heading"><h2>Gesture Visualization</h2></div>
+
+  <div class="viewer-box">
+    <iframe 
+      src="/static/UnityWebBuild/index.html"
+      style="border:none;width:100%;height:100%;">
+    </iframe>
+  </div>
+
+</div>
+  </div> <!-- t2g-layout -->
+
+  <div style="margin-top:20px; text-align:left;">
+    <button id="backToGestureModeBtn" class="button button-ghost">
+      ← Back to Gesture → Text
+    </button>
+  </div>
+
+  </div> <!-- textToGestureSection -->
+
+  <!-- VOICE → GESTURE SECTION -->
+  <div id="voiceToGestureSection" style="display:none; margin-top:30px;">
+    <div class="section-heading"><h2>🎤 Voice → Gesture Mode</h2></div>
+    <div class="t2g-layout">
+
+      <!-- LEFT: VOICE INPUT PANEL -->
+      <div class="t2g-card card blue-texture">
+        <div class="section-heading"><h2>Voice Input</h2></div>
+        <p class="panel-subtitle" style="margin-top:-6px;">Speak a word and it will be converted to ASL gestures.</p>
+
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+          <label style="font-size:0.82rem; color:var(--text-muted); white-space:nowrap;">🎙 Microphone:</label>
+          <select id="micSelect" style="
+            flex:1;
+            padding:7px 12px;
+            border-radius:999px;
+            border:1px solid var(--border-soft);
+            font-size:0.83rem;
+            background:var(--bg-card);
+            color:var(--text-main);
+            cursor:pointer;">
+            <option value="">Default Microphone</option>
+          </select>
+          <button id="refreshMicBtn" class="button button-ghost" style="padding:6px 10px; font-size:0.8rem;" title="Refresh mic list">🔄</button>
+        </div>
+
+        <div style="display:flex; flex-direction:column; align-items:center; gap:16px; margin:20px 0;">
+          <button id="micBtn" class="button button-primary" style="width:72px;height:72px;border-radius:50%;font-size:1.6rem;justify-content:center;padding:0;">
+            🎤
+          </button>
+          <span id="micStatus" class="panel-subtitle">Click mic to start speaking</span>
+        </div>
+
+        <div id="voiceTranscript" style="
+          min-height:50px;
+          padding:12px;
+          border-radius:14px;
+          border:1px solid var(--border-soft);
+          font-size:1.1rem;
+          font-weight:500;
+          letter-spacing:2px;
+          margin-bottom:14px;
+          color:var(--text-main);
+        ">...</div>
+
+        <div id="voiceHighlightText" style="
+          margin-top:10px;
+          font-size:22px;
+          letter-spacing:6px;
+          min-height:30px;
+          font-weight:500;">
+        </div>
+
+        <img id="voiceAlphabetImage" src="" style="width:100px; margin-top:10px;">
+
+        <div id="voiceStatusA" class="panel-subtitle" style="margin-top:6px;">
+          Waiting for voice input...
+        </div>
+      </div>
+
+      <!-- RIGHT: GESTURE VIEW PANEL (shared Unity iframe) -->
+      <div class="t2g-card card blue-texture">
+        <div class="section-heading"><h2>Gesture Visualization</h2></div>
+        <div class="viewer-box">
+          <iframe
+            src="/static/UnityWebBuild/index.html"
+            style="border:none;width:100%;height:100%;">
+          </iframe>
+        </div>
+      </div>
+
+    </div> <!-- t2g-layout -->
+
+    <div style="margin-top:20px; text-align:left;">
+      <button id="backFromVoiceBtn" class="button button-ghost">← Back to Gesture → Text</button>
+    </div>
+  </div> <!-- voiceToGestureSection -->
+  </div> <!-- card -->
+  <div id="toast" class="toast">Copied!</div>
+  </div> <!-- app-wrapper -->
+
+<!-- 🔥 ONLY JS PART UPDATED (REST SAME AS YOUR FILE) -->
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+const socket = io();   // ✅ FIRST
+
+socket.on("connect", () => {
+    console.log("✅ Socket connected");
+});
+
+socket.on("disconnect", () => {
+    console.log("❌ Socket disconnected");
+});
+
+const recognizedText = document.getElementById("recognizedText");
+
+const holdRingWrap   = document.getElementById("holdRingWrap");
+const holdRingFill   = document.getElementById("holdRingFill");
+const holdRingLetter = document.getElementById("holdRingLetter");
+const CIRCUMFERENCE  = 220;
+let confirmFlashTimer = null;
+
+socket.on("fps", function(data){
+    document.getElementById("fpsValue").textContent = data.fps;
+});
+
+socket.on("prediction", function(data){
+    recognizedText.value = data.text || "";
+    document.getElementById("currentLetter").textContent = data.current_letter || "";
+    updateCharCount();
+
+    const conf = data.confidence || 0;
+    const fill = document.getElementById("confBarFill");
+    const val  = document.getElementById("confValue");
+    fill.style.width = conf + "%";
+    if (conf >= 70) {
+        fill.style.background = "linear-gradient(90deg,#22c55e,#4ade80)";
+        val.style.color = "#4ade80";
+    } else if (conf >= 40) {
+        fill.style.background = "linear-gradient(90deg,#f59e0b,#fbbf24)";
+        val.style.color = "#fbbf24";
+    } else {
+        fill.style.background = "linear-gradient(90deg,#ef4444,#f87171)";
+        val.style.color = "#f87171";
+    }
+    val.textContent = conf.toFixed(1) + "%";
+
+    // Hold ring
+    const letter    = data.current_letter || "";
+    const count     = data.stable_count || 0;
+    const threshold = data.stable_threshold || 8;
+
+    if (letter && letter !== "nothing") {
+        holdRingWrap.style.display = "block";
+        holdRingLetter.textContent = letter;
+        const progress = Math.min(count / threshold, 1);
+        const isHighConf = conf >= 97;
+        holdRingFill.style.stroke = isHighConf ? "#22c55e" : "#3b82f6";
+        holdRingFill.style.strokeDashoffset = CIRCUMFERENCE * (1 - progress);
+
+        if (progress >= 1) {
+            holdRingWrap.classList.add("confirmed");
+            clearTimeout(confirmFlashTimer);
+            // green ring reset
+            confirmFlashTimer = setTimeout(() => {
+                holdRingWrap.classList.remove("confirmed");
+                holdRingFill.style.strokeDashoffset = CIRCUMFERENCE;
+            }, 400);
+            // cooldown border pulse on video wrapper
+            const vw = document.querySelector(".video-wrapper");
+            vw.classList.remove("cooldown");
+            void vw.offsetWidth; // reflow to restart animation
+            vw.classList.add("cooldown");
+            setTimeout(() => vw.classList.remove("cooldown"), 650);
+        }
+    } else {
+        holdRingWrap.style.display = "none";
+        holdRingFill.style.strokeDashoffset = CIRCUMFERENCE;
+        holdRingWrap.classList.remove("confirmed");
+    }
+});
+
+
+
+/* CAMERA */
+const video = document.getElementById("video");
+const startCameraBtn = document.getElementById("startCameraBtn");
+startCameraBtn.addEventListener("click", toggleCamera);
+const captureGestureBtn = document.getElementById("captureGestureBtn");
+const statusDot = document.getElementById("camera-status-dot");
+const statusText = document.getElementById("camera-status-text");
+
+let cameraRunning = false;
+let predictionRunning = false;
+
+function toggleCapture() {
+    if (!cameraRunning) {
+        alert("Start the camera first!");
+        return;
+    }
+    if (!predictionRunning) {
+        fetch("/start_prediction")
+          .then(() => {
+            captureGestureBtn.querySelector("span:last-child").innerText = "Stop Prediction";
+            captureGestureBtn.classList.replace("button-outline", "button-danger");
+            predictionRunning = true;
+          });
+    } else {
+        fetch("/stop_prediction")
+          .then(() => {
+            captureGestureBtn.querySelector("span:last-child").innerText = "Start Prediction";
+            captureGestureBtn.classList.replace("button-danger", "button-outline");
+            predictionRunning = false;
+          });
+    }
+}
+
+function toggleCamera() {
+    if (!cameraRunning) {
+        fetch("/start_camera")
+          .then(res => {
+            if (!res.ok) { alert("Cannot open webcam"); return; }
+            video.src = "/video_feed?" + new Date().getTime();
+            startCameraBtn.querySelector("span:last-child").innerText = "Stop Camera";
+            statusText.innerText = "Camera Live";
+            statusDot.classList.add("live");
+            cameraRunning = true;
+            flipCameraBtn.style.display = "flex";
+            snapshotBtn.style.display = "flex";
+            document.getElementById("fpsPill").style.visibility = "visible";
+          })
+          .catch(err => alert("Camera error: " + err));
+    } else {
+        video.src = "";
+        startCameraBtn.querySelector("span:last-child").innerText = "Start Camera";
+        statusText.innerText = "Camera Paused";
+        statusDot.classList.remove("live");
+        cameraRunning = false;
+        flipCameraBtn.style.display = "none";
+        snapshotBtn.style.display = "none";
+        document.getElementById("fpsPill").style.visibility = "hidden";
+    }
+}
+
+const flipCameraBtn = document.getElementById("flipCameraBtn");
+const snapshotBtn   = document.getElementById("snapshotBtn");
+let currentCamIndex = 0;
+
+snapshotBtn.addEventListener("click", () => {
+    snapshotBtn.textContent = "⏳";
+    fetch("/snapshot", { method: "POST" })
+        .then(r => r.json())
+        .then(d => {
+            snapshotBtn.textContent = "✅ Saved";
+            showToast("📸 Saved: " + d.file);
+            setTimeout(() => { snapshotBtn.textContent = "📸 Snap"; }, 2000);
+        })
+        .catch(() => { snapshotBtn.textContent = "📸 Snap"; });
+});
+
+flipCameraBtn.addEventListener("click", () => {
+    currentCamIndex = currentCamIndex === 0 ? 1 : 0;
+    fetch("/flip_camera", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index: currentCamIndex })
+    }).then(r => {
+        if (r.ok) {
+            video.src = "/video_feed?" + new Date().getTime();
+        } else {
+            currentCamIndex = currentCamIndex === 0 ? 1 : 0; // revert
+            alert("Camera " + currentCamIndex + " not available");
+        }
+    });
+});
+captureGestureBtn.addEventListener("click", toggleCapture);
+
+/* TTS */
+const ttsBtn = document.getElementById("ttsBtn");
+const clearTextBtn = document.getElementById("clearTextBtn");
+const charCount = document.getElementById("charCount");
+const ttsStatus = document.getElementById("ttsStatus");
+
+function updateCharCount() {
+  const length = recognizedText.value.length;
+  charCount.textContent = length === 1 ? "1 character" : `${length} characters`;
+  document.getElementById("copyRecognizedBtn").style.display = length > 0 ? "block" : "none";
+}
+
+function speakRecognizedText() {
+  const text = recognizedText.value.trim();
+  if (!text) return alert("No text to speak");
+
+  const utterance = new SpeechSynthesisUtterance(text);
+
+  utterance.onstart = () => ttsStatus.textContent = "TTS: Speaking...";
+  utterance.onend = () => ttsStatus.textContent = "TTS: Ready";
+
+  speechSynthesis.speak(utterance);
+}
+
+document.getElementById("fontSizeSlider").addEventListener("input", function() {
+  recognizedText.style.fontSize = this.value + "px";
+});
+
+recognizedText.addEventListener("input", () => {
+  updateCharCount();
+  fetch("/sync_text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: recognizedText.value }) });
+});
+
+ttsBtn.addEventListener("click", speakRecognizedText);
+
+clearTextBtn.addEventListener("click", () => {
+  recognizedText.value = "";
+  updateCharCount();
+  ttsStatus.textContent = "TTS: Ready";
+  translatedOutput.style.display = "none";
+  translatedOutput.textContent = "";
+  ttTranslatedBtn.style.display = "none";
+  document.getElementById("copyRecognizedBtn").style.display = "none";
+  document.getElementById("copyTranslatedBtn").style.display = "none";
+});
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+document.getElementById("copyRecognizedBtn").addEventListener("click", () => {
+  const text = recognizedText.value.trim();
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => showToast("Copied!"));
+});
+
+document.getElementById("spaceBtn").addEventListener("click", () => {
+  recognizedText.value += " ";
+  updateCharCount();
+  fetch("/sync_text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: recognizedText.value }) });
+});
+
+document.getElementById("backspaceBtn").addEventListener("click", () => {
+  recognizedText.value = recognizedText.value.slice(0, -1);
+  updateCharCount();
+  fetch("/sync_text", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: recognizedText.value }) });
+});
+
+/* TRANSLATION */
+const translatedOutput = document.getElementById("translatedOutput");
+const ttTranslatedBtn  = document.getElementById("ttTranslatedBtn");
+
+const langToBCP47 = {
+  en: { bcp: "en-US", g: "en" },
+  hi: { bcp: "hi-IN", g: "hi" },
+  mr: { bcp: "mr-IN", g: "mr" }
+};
+
+// Wait for voices to load, then find best match for a BCP-47 tag
+function getVoiceForLang(bcp47) {
+  const voices = speechSynthesis.getVoices();
+  const lang2 = bcp47.split("-")[0].toLowerCase();
+  return voices.find(v => v.lang.toLowerCase() === bcp47.toLowerCase())
+      || voices.find(v => v.lang.toLowerCase().startsWith(lang2))
+      || null;
+}
+
+// All TTS goes through Flask proxy — works on Chrome, Opera, any browser
+function speakGoogleTTS(text, langCode, onStart, onEnd) {
+  const url = `/tts_proxy?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(text)}`;
+  const audio = new Audio(url);
+  audio.onplay  = onStart;
+  audio.onended = onEnd;
+  audio.onerror = () => {
+    onEnd && onEnd();
+    ttsStatus.textContent = "TTS: Playback failed";
+    setTimeout(() => ttsStatus.textContent = "TTS: Ready", 3000);
+  };
+  onStart && onStart();
+  audio.play().catch(() => { onEnd && onEnd(); });
+}
+
+function speakWithVoice(text, bcp47, googleLang, onStart, onEnd) {
+  // Always use proxy — consistent across Chrome, Opera, all browsers
+  speakGoogleTTS(text, googleLang, onStart, onEnd);
+}
+
+document.getElementById("translateBtn").addEventListener("click", () => {
+  const text = recognizedText.value.trim();
+  const lang = document.getElementById("langSelect").value;
+  if (!text) { alert("No text to translate"); return; }
+  translatedOutput.textContent = "Translating...";
+  translatedOutput.style.display = "block";
+  ttTranslatedBtn.style.display = "none";
+  fetch("/translate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, lang })
+  })
+  .then(r => r.json())
+  .then(d => {
+    const result = d.translated || d.error || "Error";
+    translatedOutput.textContent = result;
+    if (d.translated) {
+      ttTranslatedBtn.style.display = "block";
+      document.getElementById("copyTranslatedBtn").style.display = "block";
+    }
+  })
+  .catch(() => { translatedOutput.textContent = "Translation failed."; });
+});
+
+document.getElementById("copyTranslatedBtn").addEventListener("click", () => {
+  const text = translatedOutput.textContent.trim();
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => showToast("Copied!"));
+});
+
+ttTranslatedBtn.addEventListener("click", () => {
+  const text = translatedOutput.textContent.trim();
+  if (!text) return;
+  const lang  = document.getElementById("langSelect").value;
+  const entry = langToBCP47[lang] || langToBCP47["en"];
+  speakWithVoice(
+    text, entry.bcp, entry.g,
+    () => { ttTranslatedBtn.textContent = "⏹"; ttsStatus.textContent = "TTS: Speaking translation..."; },
+    () => { ttTranslatedBtn.textContent = "🔊"; ttsStatus.textContent = "TTS: Ready"; }
+  );
+});
+
+/* MODE SWITCH */
+const mainSection = document.getElementById("mainSection");
+const textToGestureSection = document.getElementById("textToGestureSection");
+const voiceToGestureSection = document.getElementById("voiceToGestureSection");
+const switchModeBtn = document.getElementById("switchModeBtn");
+const voiceModeBtn = document.getElementById("voiceModeBtn");
+const backBtn = document.getElementById("backToGestureModeBtn");
+const backFromVoiceBtn = document.getElementById("backFromVoiceBtn");
+
+function showOnly(section) {
+  mainSection.style.display = "none";
+  textToGestureSection.style.display = "none";
+  voiceToGestureSection.style.display = "none";
+  section.style.display = "block";
+}
+
+switchModeBtn.addEventListener("click", () => showOnly(textToGestureSection));
+voiceModeBtn.addEventListener("click", () => showOnly(voiceToGestureSection));
+backBtn.addEventListener("click", () => showOnly(mainSection));
+backFromVoiceBtn.addEventListener("click", () => showOnly(mainSection));
+
+/* DARK MODE */
+const themeToggleBtn = document.getElementById("themeToggleBtn");
+
+themeToggleBtn.addEventListener("click", () => {
+  document.body.classList.toggle("dark-mode");
+  if(document.body.classList.contains("dark-mode")){
+    themeToggleBtn.innerText = "☀ Light Mode";
+    setUnityTheme("dark");
+  } else {
+    themeToggleBtn.innerText = "🌙 Dark Mode";
+    setUnityTheme("light");
+  }
+});
+
+/* VOICE → GESTURE */
+const micBtn = document.getElementById("micBtn");
+const micStatus = document.getElementById("micStatus");
+const voiceTranscript = document.getElementById("voiceTranscript");
+const micSelect = document.getElementById("micSelect");
+const refreshMicBtn = document.getElementById("refreshMicBtn");
+
+let voiceText = "";
+let voiceIndex = 0;
+let micActive = false;
+
+async function populateMicList() {
+    try {
+        await navigator.mediaDevices.getUserMedia({ audio: true }); // request permission first
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === "audioinput");
+        micSelect.innerHTML = "<option value=\"\">Default Microphone</option>";
+        mics.forEach(mic => {
+            const opt = document.createElement("option");
+            opt.value = mic.deviceId;
+            opt.textContent = mic.label || `Microphone ${micSelect.options.length}`;
+            micSelect.appendChild(opt);
+        });
+    } catch(e) {
+        micStatus.textContent = "Mic permission denied";
+    }
+}
+
+populateMicList();
+refreshMicBtn.addEventListener("click", populateMicList);
+
+if ("webkitSpeechRecognition" in window || "SpeechRecognition" in window) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new SR();
+    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    recognition.onstart = () => {
+        micActive = true;
+        micBtn.style.background = "#ef4444";
+        micStatus.textContent = "Listening...";
+    };
+
+    recognition.onresult = (event) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+        }
+        voiceTranscript.textContent = transcript.toUpperCase();
+        if (event.results[event.results.length - 1].isFinal) {
+            const word = transcript.trim().toUpperCase().replace(/[^A-Z]/g, "");
+            if (word) runVoiceGesture(word);
+        }
+    };
+
+    recognition.onend = () => {
+        micActive = false;
+        micBtn.style.background = "";
+        micStatus.textContent = "Click mic to start speaking";
+    };
+
+    recognition.onerror = (e) => {
+        micStatus.textContent = "Error: " + e.error;
+        micActive = false;
+        micBtn.style.background = "";
+    };
+
+    micBtn.addEventListener("click", async () => {
+        if (micActive) { recognition.stop(); return; }
+        const deviceId = micSelect.value;
+        if (deviceId) {
+            try {
+                // Acquire the selected mic stream so browser routes it to recognition
+                await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+            } catch(e) { micStatus.textContent = "Cannot access selected mic"; return; }
+        }
+        recognition.start();
+    });
+} else {
+    micBtn.textContent = "N/A";
+    micStatus.textContent = "Not supported. Please use Chrome or Edge.";
+}
+
+/* BACKGROUND CANVAS PARTICLES */
+(function(){
+  const canvas = document.getElementById("bgCanvas");
+  const ctx = canvas.getContext("2d");
+  let W, H, mouse = { x: -999, y: -999 };
+  const PARTICLE_COUNT = 200;
+  const particles = [];
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  document.addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+  function isDark() { return document.body.classList.contains("dark-mode"); }
+
+  class Particle {
+    constructor() { this.reset(true); }
+    reset(init) {
+      this.x  = Math.random() * W;
+      this.y  = init ? Math.random() * H : H + 10;
+      this.r  = Math.random() * 2 + 1;
+      this.vx = (Math.random() - 0.5) * 0.3;
+      this.vy = -(Math.random() * 0.4 + 0.15);
+      this.alpha = Math.random() * 0.35 + 0.08;
+      this.baseAlpha = this.alpha;
+    }
+    update() {
+      const dx = this.x - mouse.x;
+      const dy = this.y - mouse.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const repel = 90;
+      if (dist < repel) {
+        const force = (repel - dist) / repel;
+        this.x += dx / dist * force * 1.8;
+        this.y += dy / dist * force * 1.8;
+        this.alpha = Math.min(this.baseAlpha + force * 0.4, 0.7);
+      } else {
+        this.alpha += (this.baseAlpha - this.alpha) * 0.05;
+        this.x += this.vx;
+        this.y += this.vy;
+      }
+      if (this.y < -10 || this.x < -10 || this.x > W + 10) this.reset(false);
+    }
+    draw() {
+      const color = isDark() ? `rgba(96,165,250,${this.alpha})` : `rgba(37,99,235,${this.alpha})`;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(new Particle());
+
+  function drawLines() {
+    const maxDist = 100;
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const d  = Math.sqrt(dx*dx + dy*dy);
+        if (d < maxDist) {
+          const a = (1 - d / maxDist) * 0.08;
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = isDark() ? `rgba(96,165,250,${a})` : `rgba(37,99,235,${a})`;
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+    drawLines();
+    particles.forEach(p => { p.update(); p.draw(); });
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+
+}); // end DOMContentLoaded
+
+/* CUSTOM CURSOR */
+(function() {
+  const dot  = document.getElementById("cursor-dot");
+  const ring = document.getElementById("cursor-ring");
+  let ringX = 0, ringY = 0, dotX = 0, dotY = 0;
+
+  document.addEventListener("mousemove", e => {
+    dotX = e.clientX; dotY = e.clientY;
+    dot.style.left  = dotX + "px";
+    dot.style.top   = dotY + "px";
+  });
+
+  // Ring follows with smooth lag
+  function animateRing() {
+    ringX += (dotX - ringX) * 0.12;
+    ringY += (dotY - ringY) * 0.12;
+    ring.style.left = ringX + "px";
+    ring.style.top  = ringY + "px";
+    requestAnimationFrame(animateRing);
+  }
+  animateRing();
+
+  // Hover effect on interactive elements
+  document.querySelectorAll("button, a, input, select, textarea, [role='button']").forEach(el => {
+    el.addEventListener("mouseenter", () => { dot.classList.add("hovering"); ring.classList.add("hovering"); });
+    el.addEventListener("mouseleave", () => { dot.classList.remove("hovering"); ring.classList.remove("hovering"); });
+  });
+
+  // Hide when leaving window
+  document.addEventListener("mouseleave", () => { dot.style.opacity = "0"; ring.style.opacity = "0"; });
+  document.addEventListener("mouseenter", () => { dot.style.opacity = "1"; ring.style.opacity = "1"; });
+})();
+
+
+
+function setUnityTheme(mode){
+  const iframe = document.querySelector(".viewer-box iframe");
+
+  if(iframe && iframe.contentWindow){
+    iframe.contentWindow.postMessage({
+      type: "theme",
+      value: mode
+    }, "*");
+  }
+}
+
+function sendLetterToUnity(value) {
+    const iframe = document.querySelector(".viewer-box iframe");
+    if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: "playLetter", value: value }, "*");
+    }
+}
+
+function updateHighlight(text, activeIndex) {
+    const container = document.getElementById("highlightText");
+    container.innerHTML = text.split("").map((ch, i) =>
+        `<span class="${i === activeIndex ? 'active-letter' : ''}">${ch}</span>`
+    ).join("");
+}
+
+function updateImage(letter) {
+    document.getElementById("alphabetImage").src = `/static/images/${letter}.png`;
+}
+
+let currentText = "";
+let currentIndex = 0;
+
+function handleGenerate() {
+    const text = document.getElementById("textInputA").value.trim().toUpperCase();
+    if (!text) { alert("Enter text first"); return; }
+
+    fetch('/send_text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text })
+    }).catch(err => console.error("❌ Error:", err));
+
+    currentText = text;
+    currentIndex = 0;
+
+    if (window.intervalId) clearInterval(window.intervalId);
+
+    updateHighlight(currentText, currentIndex);
+    updateImage(currentText[currentIndex]);
+    document.getElementById("statusA").textContent = "Playing...";
+
+    // 500ms matches Unity's WaitForSeconds(0.5f) per letter
+    window.intervalId = setInterval(() => {
+        currentIndex++;
+        if (currentIndex >= currentText.length) {
+            clearInterval(window.intervalId);
+            document.getElementById("statusA").textContent = "Completed";
+            document.getElementById("alphabetImage").src = "";
+            document.getElementById("highlightText").innerHTML =
+                currentText.split("").map(ch => `<span>${ch}</span>`).join("");
+            return;
+        }
+        updateHighlight(currentText, currentIndex);
+        updateImage(currentText[currentIndex]);
+    }, 500);
+}
+function runVoiceGesture(word) {
+    micStatus.textContent = `Playing: ${word}`;
+    voiceTranscript.textContent = word;
+
+    fetch('/send_text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: word })
+    }).catch(err => console.error(err));
+
+    voiceText = word;
+    voiceIndex = 0;
+
+    if (window.voiceIntervalId) clearInterval(window.voiceIntervalId);
+
+    updateVoiceHighlight(voiceText, voiceIndex);
+    updateVoiceImage(voiceText[voiceIndex]);
+
+    window.voiceIntervalId = setInterval(() => {
+        voiceIndex++;
+        if (voiceIndex >= voiceText.length) {
+            clearInterval(window.voiceIntervalId);
+            document.getElementById("voiceStatusA").textContent = "Completed";
+            document.getElementById("voiceAlphabetImage").src = "";
+            document.getElementById("voiceHighlightText").innerHTML =
+                voiceText.split("").map(ch => `<span>${ch}</span>`).join("");
+            return;
+        }
+        updateVoiceHighlight(voiceText, voiceIndex);
+        updateVoiceImage(voiceText[voiceIndex]);
+    }, 500);
+}
+
+function updateVoiceHighlight(text, activeIndex) {
+    document.getElementById("voiceHighlightText").innerHTML =
+        text.split("").map((ch, i) =>
+            `<span class="${i === activeIndex ? 'active-letter' : ''}">${ch}</span>`
+        ).join("");
+}
+
+function updateVoiceImage(letter) {
+    document.getElementById("voiceAlphabetImage").src = `/static/images/${letter}.png`;
+}
+
+</script>
+</body>
+</html>
