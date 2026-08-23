@@ -1,4 +1,4 @@
-# Sign2Text 🤟
+# Sign2Text 🤘🏻
 
 Real-time American Sign Language (ASL) gesture-to-text web app using Flask, TensorFlow, MediaPipe, and Unity WebGL.
 
